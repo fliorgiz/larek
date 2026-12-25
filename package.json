@@ -1,0 +1,11 @@
+{
+  "name": "larek",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Браузерная игра «От ларька до торговой сети»",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8080"
+  }
+}
