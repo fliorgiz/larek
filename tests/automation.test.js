@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runRules, setRule } from '../src/domain/automation.js';
 import { orderSupply, sell, withdraw } from '../src/domain/commands.js';
+import { closeDay } from '../src/domain/day.js';
+import { openShop } from '../src/domain/growth.js';
 import { reconcile } from '../src/domain/reports.js';
 import { createGame } from '../src/domain/state.js';
+import { networkGame } from './helpers.js';
 
 test('фиксированное правило срабатывает только при остатке не выше порога', () => {
   const state = createGame(1);
@@ -59,4 +62,20 @@ test('некорректные параметры правила отклоня�
     assert.equal(setRule(state, 1, 'water', patch).ok, false);
   }
   assert.equal(state.shops[0].rules.water.mode, 'off');
+});
+
+test('новый магазин сети получает правила автозаказа того, кто его открыл', () => {
+  const state = networkGame(3);
+  const parent = state.shops[0];
+  setRule(state, parent.id, 'water', { mode: 'fixed', threshold: 7, qty: 33 });
+  let opened = openShop(state, parent.id, 'park', 15000);
+  for (let i = 0; !opened.ok && i < 60; i++) {
+    closeDay(state);
+    opened = openShop(state, parent.id, 'park', 15000);
+  }
+  assert.ok(opened.ok);
+  assert.deepEqual(opened.shop.rules.water, parent.rules.water);
+  assert.notEqual(opened.shop.rules.water, parent.rules.water, 'копия, а не общая ссылка');
+  assert.equal(opened.shop.rules.bread.mode, 'smart');
+  assert.ok(reconcile(state, opened.shop.id).ok);
 });

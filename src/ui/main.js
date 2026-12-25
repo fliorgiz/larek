@@ -38,7 +38,7 @@ const app = {
   checked: false,
   openOps: new Set(),
   openAdapt: new Set(),
-  forms: { perk: '', district: '', capital: 15000, transferTo: null, transferSum: 5000 },
+  forms: { perk: '', district: '', capital: 20000, transferTo: null, transferSum: 5000 },
   filters: {
     goods: { q: '', cat: '', low: false, sort: 'name', dir: 1 },
     ops: opsFilters(),
@@ -359,7 +359,7 @@ const actions = {
     app.forms.district = '';
     app.ui.shop = shop.id;
     app.ui.tab = 'shop';
-    say('money', `Открыт магазин «${DISTRICT[shop.district].name}»: расход ${rub(-expansion.money)}, стартовый капитал ${rub(shop.cash)} переведён в его кассу. Примите поставку и включите правила.`);
+    say('money', `Открыт магазин «${DISTRICT[shop.district].name}»: расход ${rub(-expansion.money)}, стартовый капитал ${rub(shop.cash)} переведён в его кассу. Правила автозаказа скопированы из «${app.game.shops.find((s) => s.id === expansion.shop).name}». Полки пока пустые: примите первую поставку.`);
     window.scrollTo({ top: 0 });
   }),
   transfer: () => {

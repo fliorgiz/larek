@@ -54,6 +54,8 @@ export function openShop(state, fromId, districtId, capital) {
   }
   const expansion = post(state, from, { type: 'expansion', amount: OPEN_COST, note: `Открытие магазина «${DISTRICT[districtId].name}»` });
   const shop = addShop(state, districtId, 0);
+  // Новый магазин работает по правилам автозаказа того, кто его открыл: иначе первые дни он стоит с пустыми полками.
+  for (const id of Object.keys(shop.rules)) if (from.rules[id]) shop.rules[id] = { ...from.rules[id] };
   post(state, from, { type: 'transfer_out', amount: capital, peer: shop.id });
   post(state, shop, { type: 'transfer_in', amount: capital, peer: from.id });
   shop.queue = makeQueue(state, shop);
