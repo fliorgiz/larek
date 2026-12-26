@@ -20,4 +20,5 @@ export function plural(count, [one, few, many]) {
 
 export const counted = (count, forms) => `${num(count)} ${plural(count, forms)}`;
 export const DAYS = ['день', 'дня', 'дней'];
+export const TIMES = ['раз', 'раза', 'раз'];
 export const OPS = ['операция', 'операции', 'операций'];

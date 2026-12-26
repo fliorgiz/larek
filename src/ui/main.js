@@ -7,23 +7,27 @@ import { resetForecasts } from '../domain/forecast.js';
 import { canExpand, expand, openShop } from '../domain/growth.js';
 import { ownerPocket } from '../domain/reports.js';
 import { createGame } from '../domain/state.js';
+import { FACES } from '../domain/world.js';
 import { adaptView } from './adapt.js';
 import { autoView } from './auto.js';
 import { dialogView, fillByForecast } from './dialogs.js';
 import { parseNumber, render } from './dom.js';
 import { goodsView } from './goods.js';
+import { cashChange, coins, leave, truck } from './fx.js';
 import { growthView } from './growth.js';
 import { headerView, tabsView } from './header.js';
 import { cashText, opText, periodText, serveAllText, serveText } from './messages.js';
 import { opsView } from './ops.js';
 import { sceneView } from './scene.js';
 import { load, save } from './store.js';
+import { hideTip, refreshTip } from './tips.js';
+import { TASKS, coach, pointTo, reveal, tutorView } from './tutor.js';
 
 const FEED_LIMIT = 40;
 const VIEWS = { shop: sceneView, goods: goodsView, ops: opsView, auto: autoView, adapt: adaptView, growth: growthView };
 const $ = (id) => document.getElementById(id);
 
-const newUi = () => ({ tab: 'shop', shop: 1, feed: [], tasks: {} });
+const newUi = () => ({ tab: 'shop', shop: 1, feed: [], tasks: {}, tutor: true, greeted: false });
 const opsFilters = () => ({ q: '', type: '', shop: null, from: 1, to: null, auto: false, page: 0 });
 
 function newSeed() {
@@ -73,21 +77,40 @@ document.addEventListener('mouseup', () => {
   if (postponed) setTimeout(release);
 }, true);
 
+let shownCash = null;
+let opener = '';
+
 function draw() {
   if (pressed) {
     if (!postponed) postponed = setTimeout(release, 500);
     return;
   }
+  const guide = app.ui.tutor ? coach(app) : null;
   render($('header'), headerView(app));
   render($('tabs'), tabsView(app));
   render($('screen'), VIEWS[app.ui.tab](app));
   const dialog = $('dialog');
   if (app.dialog) {
-    render(dialog, dialogView(app));
-    if (!dialog.open) dialog.showModal();
+    render(dialog, dialogView(app, guide));
+    if (!dialog.open) {
+      hideTip();
+      opener = document.activeElement.id;
+      dialog.showModal();
+    }
   } else if (dialog.open) {
     dialog.close();
   }
+  const card = $('tutor');
+  const onPage = guide && !app.dialog;
+  render(card, onPage ? tutorView(guide) : '');
+  card.hidden = !onPage;
+  document.body.classList.toggle('with-tutor', Boolean(onPage));
+  pointTo(guide);
+  refreshTip();
+
+  const { id, cash } = currentShop();
+  if (shownCash?.id === id && shownCash.cash !== cash) cashChange(shownCash.cash, cash);
+  shownCash = { id, cash };
 }
 
 let saveTimer = 0;
@@ -116,7 +139,9 @@ function touch() {
 function toast(kind, text) {
   const item = document.createElement('p');
   item.className = `toast toast--${kind}`;
-  item.textContent = text;
+  const line = document.createElement('span');
+  line.textContent = text;
+  item.append(line);
   const box = $('toasts');
   box.append(item);
   // Верхний слой: сообщение должно быть видно и поверх открытого окна.
@@ -124,8 +149,8 @@ function toast(kind, text) {
     if (box.matches(':popover-open')) box.hidePopover();
     box.showPopover();
   }
-  while (box.children.length > 1) box.firstElementChild.remove();
-  setTimeout(() => item.remove(), kind === 'bad' ? 8000 : 5000);
+  while (box.children.length > 2) box.firstElementChild.remove();
+  setTimeout(() => item.remove(), { bad: 8000, star: 3500 }[kind] ?? 5000);
 }
 
 // Каждое действие попадает и в ленту, и во всплывающее сообщение (его читает экранный диктор).
@@ -135,33 +160,23 @@ function say(kind, text, { day = app.game.day, quiet = false } = {}) {
   if (!quiet) toast(kind, text);
 }
 
-const task = (id) => {
+function task(id) {
+  if (app.ui.tasks[id]) return;
   app.ui.tasks[id] = true;
-};
-
-function effect(kind, text) {
-  const scene = document.querySelector('.scene');
-  if (!scene || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const node = document.createElement('span');
-  node.className = `fx fx--${kind}`;
-  node.setAttribute('aria-hidden', 'true');
-  node.textContent = text;
-  node.addEventListener('animationend', () => node.remove());
-  scene.append(node);
+  toast('star', `⭐ Задание выполнено: ${TASKS.find((t) => t.id === id).name.toLowerCase()}`);
+  if (!app.ui.tutor || TASKS.some((t) => !app.ui.tasks[t.id])) return;
+  app.ui.tutor = false;
+  app.dialog = { type: 'party', kind: 'tutor', graduated: true };
 }
+
+const rectOf = (selector) => document.querySelector(selector)?.getBoundingClientRect();
 
 function openTab(tab) {
   const changed = app.ui.tab !== tab;
   app.ui.tab = tab;
   app.dialog = null;
   touch();
-  if (changed) {
-    window.scrollTo({ top: 0 });
-    if (tab === 'adapt' && currentShop().forecasts.water.history.length) {
-      task('adapt');
-      touch();
-    }
-  }
+  if (changed) window.scrollTo({ top: 0 });
 }
 
 // Общая обработка результата команды: ошибка объясняется, успех описывается.
@@ -177,15 +192,18 @@ function apply(result, success) {
 }
 
 function serve(customerId) {
-  let fx = null;
+  const { face } = currentShop().queue.find((c) => c.id === customerId);
+  const from = rectOf(`#c-${customerId}`);
+  let sold = false;
   apply(serveCustomer(app.game, app.ui.shop, customerId), (result) => {
     if (result.op) {
       task('sale');
-      fx = `💰 +${num(result.op.money)}`;
+      sold = true;
     }
     say(result.op ? 'sale' : 'bad', serveText(result));
   });
-  if (fx) effect('coin', fx);
+  leave(from, FACES[face], sold);
+  if (sold) coins(from);
 }
 
 function editRule(productId, patch) {
@@ -212,15 +230,17 @@ const actions = {
   serve: ({ customer }) => serve(Number(customer)),
   'serve-next': () => serve(currentShop().queue[0].id),
   'serve-all': () => {
+    const from = rectOf('.queue');
     const result = serveAll(app.game, app.ui.shop);
     if (result.ops) task('sale');
     say(result.ops ? 'sale' : 'bad', serveAllText(result));
     touch();
-    if (result.ops) effect('coin', `💰 +${num(result.revenue)}`);
+    if (result.ops) coins(from, 6);
   },
   live: ({ days }) => {
     const count = Number(days);
     const summary = liveDays(app.game, count);
+    task('day');
     if (summary.days >= 7) task('live');
     say(summary.debt.length ? 'bad' : 'info', periodText(summary), { day: summary.to, quiet: true });
     if (summary.folded) say('info', `Журнал большой: дни по ${app.game.closedDay}-й свёрнуты во входящие остатки. Итоги за всё время сохранены.`, { day: summary.to });
@@ -254,7 +274,7 @@ const actions = {
       app.dialog = null;
       say('supply', opText(op));
     });
-    if (ok) effect('truck', '🚚');
+    if (ok) truck();
   },
 
   'withdraw-open': () => {
@@ -333,8 +353,11 @@ const actions = {
   },
 
   'adapt-toggle': ({ product }) => {
-    if (!app.openAdapt.delete(product)) app.openAdapt.add(product);
-    draw();
+    if (!app.openAdapt.delete(product)) {
+      app.openAdapt.add(product);
+      if (currentShop().forecasts[product].history.length) task('adapt');
+    }
+    touch();
   },
   'reset-open': ({ scope }) => {
     app.dialog = {
@@ -350,7 +373,9 @@ const actions = {
 
   expand: () => apply(expand(app.game, app.ui.shop, app.forms.perk), ({ op, stage }) => {
     app.forms.perk = '';
+    app.dialog = null;
     task('grow');
+    app.dialog = { type: 'party', kind: 'stage', graduated: Boolean(app.dialog) };
     app.ui.tab = 'shop';
     say('money', `Новый этап: ${stage.name}. ${opText(op)} Открылись новые товары: их полки пока пустые, правила для них выключены.`);
     window.scrollTo({ top: 0 });
@@ -359,6 +384,7 @@ const actions = {
     app.forms.district = '';
     app.ui.shop = shop.id;
     app.ui.tab = 'shop';
+    app.dialog = { type: 'party', kind: 'shop', shop: shop.name };
     say('money', `Открыт магазин «${DISTRICT[shop.district].name}»: расход ${rub(-expansion.money)}, стартовый капитал ${rub(shop.cash)} переведён в его кассу. Правила автозаказа скопированы из «${app.game.shops.find((s) => s.id === expansion.shop).name}». Полки пока пустые: примите первую поставку.`);
     window.scrollTo({ top: 0 });
   }),
@@ -378,15 +404,45 @@ const actions = {
     draw();
   },
   restart: () => {
-    start(createGame(newSeed()), newUi());
-    say('info', 'Новая игра: пустой ларёк, 5 000 ₽ в кассе. Начните с поставки.');
+    start(createGame(newSeed()), { ...newUi(), greeted: true });
+    say('info', 'Новая игра: пустой ларёк, 5 000 ₽ в кассе. Обучение снова включено, начните с поставки.');
     touch();
+    window.scrollTo({ top: 0 });
   },
-  'dialog-close': () => {
-    app.dialog = null;
+  'dialog-close': () => closeDialog(),
+
+  welcome: ({ tutor }) => {
+    app.ui.tutor = tutor === 'on';
+    closeDialog();
+    if (!app.ui.tutor) toast('info', 'Обучение выключено. Включить его можно кнопкой 🎓 в шапке, памятка под кнопкой ❓.');
+  },
+  help: () => {
+    app.dialog = { type: 'help' };
     draw();
   },
+  'tutor-toggle': () => {
+    app.dialog = null;
+    if (!app.ui.tutor && TASKS.every((t) => app.ui.tasks[t.id])) {
+      toast('info', 'Обучение уже пройдено, подсказывать больше нечего. Памятка под кнопкой ❓, а начать всё сначала можно в разделе «Развитие».');
+    } else {
+      app.ui.tutor = !app.ui.tutor;
+      toast('info', app.ui.tutor ? 'Обучение включено: следуйте за подсказками наставника.' : 'Обучение выключено. Включить его снова можно кнопкой 🎓 в шапке.');
+    }
+    touch();
+  },
+  // Работает и при выключенном обучении: журнал заданий тоже умеет показать, куда нажать.
+  guide: () => {
+    pointTo(coach(app));
+    reveal();
+    document.querySelector('.is-target')?.focus({ preventScroll: true });
+  },
 };
+
+function closeDialog() {
+  if (app.dialog?.type === 'welcome') app.ui.greeted = true;
+  app.dialog = null;
+  touch();
+}
 
 const dayValue = (text, fallback) => {
   const value = parseNumber(text);
@@ -467,8 +523,8 @@ const fields = {
 document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-act]');
   if (!button) return;
-  if (button.dataset.why) toast('bad', button.dataset.why);
-  else actions[button.dataset.act](button.dataset);
+  // Причину недоступности показывает tips.js.
+  if (!button.dataset.why) actions[button.dataset.act](button.dataset);
 });
 
 for (const type of ['input', 'change']) {
@@ -484,9 +540,10 @@ document.addEventListener('focusout', (event) => {
 });
 
 $('dialog').addEventListener('close', () => {
-  if (!app.dialog || $('dialog').open) return;
-  app.dialog = null;
-  draw();
+  if ($('dialog').open) return;
+  if (app.dialog) closeDialog();
+  // Кнопка, с которой открыли окно, могла быть нарисована заново: возвращаем фокус по id.
+  if (document.activeElement === document.body) document.getElementById(opener)?.focus({ preventScroll: true });
 });
 
 window.addEventListener('pagehide', () => {
@@ -496,8 +553,9 @@ window.addEventListener('pagehide', () => {
 function start(game, ui) {
   app.game = game;
   app.ui = ui;
-  app.dialog = null;
+  app.dialog = ui.greeted ? null : { type: 'welcome' };
   app.checked = false;
+  shownCash = null;
   app.openOps.clear();
   app.openAdapt.clear();
   app.filters.ops = opsFilters();
@@ -506,7 +564,10 @@ function start(game, ui) {
 
 const saved = load();
 if (saved.status === 'ok') {
-  start(saved.game, { ...newUi(), ...saved.ui });
+  // Сохранение без поля greeted сделано до появления обучения: здороваться с таким игроком не нужно.
+  start(saved.game, { ...newUi(), greeted: true, ...saved.ui });
+  if (saved.game.day > 1) app.ui.tasks.day = true;
+  if (TASKS.every((t) => app.ui.tasks[t.id])) app.ui.tutor = false;
 } else {
   start(createGame(newSeed()), newUi());
   if (saved.status === 'broken') say('bad', 'Сохранение повреждено или сделано другой версией. Началась новая игра, копия старых данных осталась в хранилище браузера.');

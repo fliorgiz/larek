@@ -28,12 +28,23 @@ export function render(el, html) {
   }
 }
 
+// Подсказка: tip для того, что и так получает фокус, tipFocus делает элемент доступным с клавиатуры.
+export const tip = (text) => ` data-tip="${esc(text)}"`;
+export const tipFocus = (text) => ` tabindex="0"${tip(text)}`;
+export const ask = (about, text) => `<button type="button" class="ask" aria-label="Подсказка: ${esc(about)}"${tip(text)}>?</button>`;
+export const th = (label, text, cls = '') => `<th scope="col" class="${cls}"${tipFocus(text)}>${label}</th>`;
+export const td = (label, text, content, cls = '') => `<td data-label="${label}" class="${cls}"${tip(text)}>${content}</td>`;
+
+export const MENTOR = { face: '👩‍🍳', name: 'Тётя Зина' };
+export const mentorLine = (text) => `<p class="mentor-line"><span aria-hidden="true">${MENTOR.face}</span><span>${text}</span></p>`;
+
 // Недоступная кнопка остаётся нажимаемой и объясняет причину, а не просто сереет.
-export function btn(label, act, { cls = '', why = '', data = {}, id = '' } = {}) {
+export function btn(label, act, { cls = '', why = '', hint = '', data = {}, id = '' } = {}) {
   const attrs = Object.entries(data).map(([key, value]) => ` data-${key}="${esc(value)}"`).join('');
   const key = id || `b-${act}-${Object.values(data).join('-')}`;
-  const off = why ? ` aria-disabled="true" title="${esc(why)}" data-why="${esc(why)}"` : '';
-  return `<button type="button" id="${esc(key)}" class="btn ${cls}" data-act="${act}"${attrs}${off}>${label}</button>`;
+  const off = why ? ' aria-disabled="true" data-why="1"' : '';
+  const note = why || hint;
+  return `<button type="button" id="${esc(key)}" class="btn ${cls}" data-act="${act}"${attrs}${off}${note ? tip(note) : ''}>${label}</button>`;
 }
 
 export function options(list, selected) {

@@ -4,9 +4,13 @@ import { MODES } from '../domain/automation.js';
 import { TYPES } from '../domain/ledger.js';
 import { filterOps, reconcile, report, selectionTotals } from '../domain/reports.js';
 import { autoCondition, autoResult, itemsText } from './messages.js';
-import { btn, empty, esc, goods, numberField, options } from './dom.js';
+import { ask, btn, empty, esc, goods, mentorLine, numberField, options, td, th, tip } from './dom.js';
 
 const PAGE = 25;
+const TIPS = {
+  sum: 'На сколько изменилась касса. Плюс: деньги пришли, минус: ушли.',
+  cash: 'Сколько денег было в кассе перед операцией и сколько стало после.',
+};
 
 function reportView({ game, filters }) {
   const f = filters.report;
@@ -14,7 +18,7 @@ function reportView({ game, filters }) {
   const r = report(game, { shop: f.shop, from: f.from, to });
   const row = (name, value, cls = '', note = '') => `<div class="line ${cls}"><dt>${name}${note ? `<small>${note}</small>` : ''}</dt><dd>${rub(value)}</dd></div>`;
   return `<section class="card" aria-labelledby="report-title">
-    <h2 id="report-title">Отчёт за период</h2>
+    <h2 id="report-title">Отчёт за период ${ask('отчёт', 'Выбираете дни, и мы складываем все операции за них. Результат: выручка минус расходы. Если он отрицательный, возможно, вы просто закупились впрок.')}</h2>
     <div class="filters">
       ${game.shops.length > 1 ? `<label>Магазин<select id="r-shop" data-change="report-shop">${options([['', 'Вся сеть'], ...game.shops.map((s) => [s.id, s.name])], f.shop ?? '')}</select></label>` : ''}
       <label>С дня${numberField('r-from', f.from, 'Отчёт с дня', 'report-from')}</label>
@@ -46,7 +50,7 @@ function checkView({ game, ui, checked }) {
   const m = c.cash;
   const line = (name, value, sign = '') => `<div class="line"><dt>${name}</dt><dd>${sign}${rub(value)}</dd></div>`;
   return `<section class="card" aria-labelledby="check-title">
-    <h2 id="check-title">Сверка с журналом</h2>
+    <h2 id="check-title">Сверка с журналом ${ask('сверка', 'Берём деньги и остатки на старте и заново прибавляем и вычитаем каждую операцию. Если получилось столько же, сколько в кассе и на полках, учёт верный.')}</h2>
     <p class="verdict ${ok ? 'verdict--ok' : 'verdict--bad'}">${ok ? '✓ Сходится' : '✗ Есть расхождение'}<small>${game.shops.length > 1 ? `проверено магазинов: ${game.shops.length}` : 'касса и остатки равны пересчёту по операциям'}</small></p>
     ${ok ? '' : `<p class="note note--bad">Не сошлись: ${checks.filter(([, x]) => !x.ok).map(([s, x]) => `«${esc(s.name)}», касса на ${rub(x.cash.diff)}${x.broken.length ? `, операции ${x.broken.slice(0, 5).map((id) => `№${id}`).join(', ')}` : ''}`).join('; ')}.</p>`}
     ${checked ? `
@@ -65,7 +69,7 @@ function checkView({ game, ui, checked }) {
     <div class="table-wrap" tabindex="0" role="region" aria-label="Сверка остатков" data-scroll="check"><table class="table table--tight">
       <thead><tr><th scope="col">Товар</th><th scope="col" class="r">Было</th><th scope="col" class="r">+ Пришло</th><th scope="col" class="r">− Продано</th><th scope="col" class="r">= Должно</th><th scope="col" class="r">Факт</th></tr></thead>
       <tbody>${c.stock.map((s) => `<tr class="${s.diff ? 'bad' : ''}"><th scope="row">${PRODUCT[s.product].name}</th><td class="r">${num(s.opening)}</td><td class="r">${num(s.supplied)}</td><td class="r">${num(s.sold)}</td><td class="r">${num(s.expected)}</td><td class="r"><b>${num(s.actual)}</b> ${s.diff ? '✗' : '✓'}</td></tr>`).join('')}</tbody></table></div>`
-    : btn('Показать расчёт', 'check', { cls: 'btn--dark' })}
+    : btn('Показать расчёт', 'check', { cls: 'btn--dark', hint: 'Покажем пересчёт по шагам: с чего начали, что пришло, что ушло и сколько должно получиться.' })}
     ${game.closedDay ? `<p class="hint">Период по день ${game.closedDay} закрыт: старые операции свёрнуты во входящие остатки, их обороты входят в итоги «за всё время».</p>` : ''}
   </section>`;
 }
@@ -110,21 +114,21 @@ function tableView({ game, filters, openOps }) {
       <label>С дня${numberField('o-from', f.from, 'Операции с дня', 'ops-from')}</label>
       <label>По день${numberField('o-to', f.to ?? '', 'Операции по день', 'ops-to')}</label>
       <label class="check"><input type="checkbox" id="o-auto" data-change="ops-auto"${f.auto ? ' checked' : ''}> Только автоматика</label>
-      ${btn('Сбросить', 'ops-clear', { cls: 'btn--small' })}
+      ${btn('Сбросить', 'ops-clear', { cls: 'btn--small', hint: 'Убрать все условия и показать операции целиком.' })}
     </div>
     <p class="selection" aria-live="polite"><b>${counted(totals.count, OPS)}</b> <span class="in">приход ${rub(totals.income)}</span> <span class="out">расход кассы ${rub(totals.outcome)}</span>${totals.withdrawn ? ` <span>из него забрано владельцем ${rub(totals.withdrawn)}</span>` : ''} <span>итог ${signedRub(totals.balance)}</span></p>
     ${game.closedDay ? `<p class="hint">В журнале подробные записи с дня ${game.closedDay + 1}. Более ранние дни закрыты и свёрнуты.</p>` : ''}
     ${rows.length ? `<div class="table-wrap"><table class="table cards ops">
-      <thead><tr><th scope="col">№</th><th scope="col">День</th>${many ? '<th scope="col">Магазин</th>' : ''}<th scope="col">Операция</th><th scope="col">Состав</th><th scope="col" class="r">Сумма</th><th scope="col" class="r">Касса до и после</th></tr></thead>
+      <thead><tr>${th('№', 'Номер операции по порядку. Нажмите на номер в строке, чтобы раскрыть подробности.')}<th scope="col">День</th>${many ? '<th scope="col">Магазин</th>' : ''}<th scope="col">Операция</th>${th('Состав', 'Какой товар и сколько штук, или пояснение к операции.')}${th('Сумма', TIPS.sum, 'r')}${th('Касса до и после', TIPS.cash, 'r')}</tr></thead>
       <tbody>${rows.map((op) => {
         const open = openOps.has(op.id);
         return `<tr class="${open ? 'is-open' : ''}">
           <th scope="row"><button type="button" id="op-${op.id}" class="row-toggle" data-act="op-toggle" data-op="${op.id}" aria-expanded="${open}" aria-label="Операция ${op.id}: подробности">${open ? '▾' : '▸'} ${op.id}</button></th>
           <td data-label="День">${op.day}</td>${many ? `<td data-label="Магазин">${esc(game.shops.find((s) => s.id === op.shop).name)}</td>` : ''}
-          <td data-label="Операция"><span><span class="type type--${op.type}">${TYPES[op.type].name}</span>${op.auto ? ' <span class="badge badge--auto" title="Создано автозаказом">🤖 авто</span>' : ''}</span></td>
+          <td data-label="Операция"><span><span class="type type--${op.type}">${TYPES[op.type].name}</span>${op.auto ? ` <span class="badge badge--auto"${tip('Эту поставку заказало правило автозаказа.')}>🤖 авто</span>` : ''}</span></td>
           <td data-label="Состав" class="what">${describe(game, op)}</td>
-          <td data-label="Сумма" class="r ${op.money > 0 ? 'in' : 'out'}"><b>${signedRub(op.money)}</b></td>
-          <td data-label="Касса" class="r">${num(op.moneyBefore)} → ${num(op.moneyAfter)}</td>
+          ${td('Сумма', TIPS.sum, `<b>${signedRub(op.money)}</b>`, `r ${op.money > 0 ? 'in' : 'out'}`)}
+          ${td('Касса', TIPS.cash, `${num(op.moneyBefore)} → ${num(op.moneyAfter)}`, 'r')}
         </tr>${open ? `<tr class="detail-row"><td colspan="${many ? 7 : 6}">${detail(game, op)}</td></tr>` : ''}`;
       }).join('')}</tbody></table></div>${pager}`
     : game.ops.length ? empty('🔎', 'Ничего не найдено', 'Под такие условия не подходит ни одна операция. Измените или сбросьте фильтры.')
@@ -132,4 +136,5 @@ function tableView({ game, filters, openOps }) {
   </section>`;
 }
 
-export const opsView = (app) => `<div class="two">${reportView(app)}${checkView(app)}</div>${tableView(app)}`;
+export const opsView = (app) => `${mentorLine('Здесь видно, куда ушли деньги. Каждая продажа, поставка и аренда записана, поэтому любую цифру можно проверить.')}
+  <div class="two">${reportView(app)}${checkView(app)}</div>${tableView(app)}`;
