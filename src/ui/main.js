@@ -21,7 +21,7 @@ import { opsView } from './ops.js';
 import { sceneView } from './scene.js';
 import { load, save } from './store.js';
 import { hideTip, refreshTip } from './tips.js';
-import { TASKS, coach, pointTo, reveal, tutorView } from './tutor.js';
+import { TASKS, coach, pointTo, reveal, spotlight, tutorView } from './tutor.js';
 
 const FEED_LIMIT = 40;
 const VIEWS = { shop: sceneView, goods: goodsView, ops: opsView, auto: autoView, adapt: adaptView, growth: growthView };
@@ -433,6 +433,7 @@ const actions = {
   // Работает и при выключенном обучении: журнал заданий тоже умеет показать, куда нажать.
   guide: () => {
     pointTo(coach(app));
+    spotlight(true);
     reveal();
     document.querySelector('.is-target')?.focus({ preventScroll: true });
   },

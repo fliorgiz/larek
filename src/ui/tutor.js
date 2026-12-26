@@ -142,6 +142,31 @@ export function reveal() {
   window.scrollBy({ top: shift, behavior: smooth ? 'smooth' : 'auto' });
 }
 
+// Затемнение вокруг цели: появляется на новом шаге и по «Показать, где», уходит с первым же действием игрока.
+// Нажатия оно не перехватывает: это только свет, играть можно и сквозь него.
+const spot = document.getElementById('spot');
+const SPOT_PAD = 12;
+
+function placeSpot() {
+  if (!document.body.classList.contains('spot-on')) return;
+  const el = target();
+  if (!el || el.closest('dialog')) {
+    document.body.classList.remove('spot-on');
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  // На телефоне вкладки стоят вплотную: широкое окно света задело бы соседние.
+  const tab = innerWidth <= 720 && Boolean(el.closest('.tabs'));
+  const pad = tab ? 3 : SPOT_PAD;
+  spot.style.cssText = `left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
+  spot.classList.toggle('spot--tab', tab);
+}
+
+export function spotlight(on) {
+  document.body.classList.toggle('spot-on', on);
+  placeSpot();
+}
+
 let shown = '';
 
 // Страница рисуется заново целиком, поэтому подсветка ставится после каждой перерисовки.
@@ -150,9 +175,16 @@ export function pointTo(guide) {
   if (guide) document.querySelector(guide.target)?.classList.add('is-target');
   placeCard();
   const key = guide ? `${guide.id} ${guide.target}` : '';
-  if (key && key !== shown) requestAnimationFrame(reveal);
+  if (key && key !== shown) {
+    requestAnimationFrame(reveal);
+    spotlight(true);
+  } else if (key) placeSpot();
+  else spotlight(false);
   shown = key;
 }
 
 addEventListener('scroll', placeCard, { passive: true });
 addEventListener('resize', placeCard);
+addEventListener('scroll', placeSpot, { passive: true, capture: true });
+addEventListener('resize', placeSpot);
+for (const type of ['pointerdown', 'keydown', 'wheel']) addEventListener(type, () => spotlight(false), { passive: true, capture: true });
