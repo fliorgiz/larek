@@ -70,7 +70,7 @@ main:focus { outline: none; }
 .day__short { display: none; }
 .cash { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 8px; line-height: 1.15; background: #40321F; border: 2px solid #5E4A2E; border-radius: 16px; padding: 4px 14px; min-width: 150px; }
 .cash__label, .cash small { grid-column: 1 / -1; font-size: .76rem; color: #DCCBB0; }
-.cash__coin { font-size: 1.35rem; }
+.cash__coin { width: 1.15rem; height: 1.15rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFE9A6, #F2B01E 70%); border: 2px solid #B97A00; box-shadow: inset 0 -2px 0 rgb(122 75 0 / .35); }
 .cash b { font-size: 1.5rem; color: #FFD977; white-space: nowrap; }
 .cash--debt b { color: #FF9C82; }
 .cash.is-bump { animation: bump .45s ease-out; }
@@ -541,7 +541,7 @@ dialog::backdrop { background: rgb(43 33 24 / .6); animation: fade .2s; }
   .day__short { display: block; }
   .cash { margin-inline: 0 auto; min-width: 0; padding: 3px 7px; column-gap: 4px; }
   .cash__shop { display: none; }
-  .cash__coin { font-size: 1.05rem; }
+  .cash__coin { width: .95rem; height: .95rem; }
   .cash b { font-size: 1.15rem; }
   .cash small, .cash__label { font-size: .68rem; }
   .hud-buttons { gap: 6px; }
@@ -549,7 +549,7 @@ dialog::backdrop { background: rgb(43 33 24 / .6); animation: fade .2s; }
   .hud-btn__state { font-size: .68rem; }
   .metrics-row { padding-top: 16px; margin-bottom: 12px; flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
   .metrics { display: grid; justify-content: stretch; gap: 0; background: var(--paper); border: 2px solid var(--line); border-radius: 16px; padding: 3px 8px; }
-  .metrics__group { border: 0; border-radius: 0; background: none; padding: 1px 0; display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 4px; }
+  .metrics__group { border: 0; border-radius: 0; background: none; padding: 1px 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px; }
   .metrics__group--own { grid-template-columns: minmax(0, 1fr); }
   .metrics__group + .metrics__group { border-top: 1px dotted #D2BD90; }
   .metrics dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }

@@ -26,7 +26,7 @@ export function coins(from, count = 1) {
   const [x, y] = middle(from);
   const [toX, toY] = middle(cash.getBoundingClientRect());
   for (let i = 0; i < count; i += 1) {
-    spawn(document.body, 'coin', '🪙', {
+    spawn(document.body, 'coin', '💰', {
       left: `${x}px`, top: `${y}px`, '--dx': `${toX - x}px`, '--dy': `${toY - y}px`, 'animation-delay': `${i * 70}ms`,
     });
   }
