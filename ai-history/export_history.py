@@ -28,7 +28,8 @@ USER = getpass.getuser()
 RESULT_LIMIT = 1200
 INPUT_LIMIT = 1500
 # Постановки задач другим сессиям и субагентам не обрезаются: это и есть промпты.
-SYSTEM_MARKS = ("<side-sessions-event>", "<task-notification>", "[SYSTEM NOTIFICATION")
+SYSTEM_MARKS = ("<side-sessions-event>", "<task-notification>", "[SYSTEM NOTIFICATION",
+                "This session is being continued from a previous conversation", "The user hasn't heard from you")
 BRIEF_TOOLS = ("Agent", "mcp__ccd_session__start_session")
 
 PATTERNS = [
